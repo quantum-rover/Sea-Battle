@@ -11,6 +11,8 @@
 </head>
 <body>
 
+<button class="btn-mute" id="btn-mute" aria-label="Toggle sound">&#128266;</button>
+
 <!-- ambient ocean texture layer -->
 <div class="ocean-bg" aria-hidden="true"></div>
 
@@ -40,7 +42,7 @@
       <div class="masthead">
         <span class="masthead-eyebrow">Fleet Log &mdash; Sheet No. 1</span>
         <h1 class="title">SEA <span class="title-break">BATTLE</span></h1>
-        <p class="subtitle">Морской бой &middot; the paper-and-pencil classic, redrawn for the deck of your phone.</p>
+        <p class="subtitle">The paper-and-pencil classic, redrawn for the deck of your phone.</p>
       </div>
 
       <div class="menu-actions">
@@ -59,6 +61,7 @@
         <div class="compass" aria-hidden="true">
           <svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="27"/><path d="M30 6 L34 30 L30 54 L26 30 Z" class="needle"/><circle cx="30" cy="30" r="2.4" class="pivot"/></svg>
         </div>
+        <p class="credit">Charted by Ed Popov</p>
       </div>
     </div>
   </section>
@@ -166,10 +169,18 @@
   <!-- ===================== GAME OVER ===================== -->
   <section class="screen screen-over" id="screen-over">
     <div class="over-wrap">
-      <h2 class="over-title" id="over-title">Victory</h2>
-      <p class="over-text" id="over-text"></p>
+      <div class="over-headline">
+        <h2 class="over-title" id="over-title">Victory</h2>
+        <p class="over-text" id="over-text"></p>
+      </div>
+
+      <div class="over-board-block">
+        <h3 class="board-label" id="over-board-label">Enemy Waters</h3>
+        <div class="board board-recap" id="over-board"></div>
+      </div>
+
       <div class="over-actions">
-        <button class="btn btn-primary" id="btn-rematch">Rematch</button>
+        <button class="btn btn-primary" id="btn-rematch">Play Again</button>
         <button class="btn btn-ghost" id="btn-menu">Main Menu</button>
       </div>
     </div>

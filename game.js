@@ -4,6 +4,145 @@
    SEA BATTLE — game engine
    ========================================================= */
 
+/* ---------------------------------------------------------
+   Sound — fully synthesized via Web Audio, no external files
+   --------------------------------------------------------- */
+const Sound = (() => {
+  let ctx = null;
+  let muted = false;
+  let ambientTimer = null;
+
+  function ensureCtx() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) ctx = new AC();
+    }
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
+  function noiseBuffer(c, duration) {
+    const buffer = c.createBuffer(1, Math.max(1, Math.floor(c.sampleRate * duration)), c.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    return buffer;
+  }
+
+  function envGain(node, c, attack, decay, peak) {
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, c.currentTime);
+    g.gain.linearRampToValueAtTime(peak, c.currentTime + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + attack + decay);
+    node.connect(g);
+    return g;
+  }
+
+  function playExplosion() {
+    if (muted) return;
+    const c = ensureCtx(); if (!c) return;
+    const noise = c.createBufferSource();
+    noise.buffer = noiseBuffer(c, 0.5);
+    const filter = c.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1400, c.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(70, c.currentTime + 0.4);
+    noise.connect(filter);
+    const g1 = envGain(filter, c, 0.005, 0.42, 0.9);
+    g1.connect(c.destination);
+    noise.start(); noise.stop(c.currentTime + 0.5);
+
+    const osc = c.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(130, c.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(32, c.currentTime + 0.32);
+    const g2 = envGain(osc, c, 0.005, 0.32, 0.8);
+    g2.connect(c.destination);
+    osc.start(); osc.stop(c.currentTime + 0.38);
+  }
+
+  function playSplash() {
+    if (muted) return;
+    const c = ensureCtx(); if (!c) return;
+    const noise = c.createBufferSource();
+    noise.buffer = noiseBuffer(c, 0.35);
+    const filter = c.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 0.7;
+    filter.frequency.setValueAtTime(2000, c.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(450, c.currentTime + 0.28);
+    noise.connect(filter);
+    const g = envGain(filter, c, 0.004, 0.26, 0.55);
+    g.connect(c.destination);
+    noise.start(); noise.stop(c.currentTime + 0.33);
+  }
+
+  function playSeagull() {
+    if (muted) return;
+    const c = ensureCtx(); if (!c) return;
+    const osc = c.createOscillator();
+    osc.type = 'triangle';
+    const startFreq = 850 + Math.random() * 350;
+    osc.frequency.setValueAtTime(startFreq, c.currentTime);
+    osc.frequency.linearRampToValueAtTime(startFreq * 0.55, c.currentTime + 0.16);
+    osc.frequency.linearRampToValueAtTime(startFreq * 0.8, c.currentTime + 0.3);
+    const g = envGain(osc, c, 0.02, 0.3, 0.05);
+    g.connect(c.destination);
+    osc.start(); osc.stop(c.currentTime + 0.38);
+  }
+
+  function playVictory() {
+    if (muted) return;
+    const c = ensureCtx(); if (!c) return;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      const osc = c.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = f;
+      const g = envGain(osc, c, 0.01, 0.3, 0.16);
+      g.connect(c.destination);
+      const t = c.currentTime + i * 0.12;
+      osc.start(t); osc.stop(t + 0.35);
+    });
+  }
+
+  function playDefeat() {
+    if (muted) return;
+    const c = ensureCtx(); if (!c) return;
+    [392, 329.63, 261.63].forEach((f, i) => {
+      const osc = c.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = f;
+      const g = envGain(osc, c, 0.01, 0.5, 0.14);
+      g.connect(c.destination);
+      const t = c.currentTime + i * 0.22;
+      osc.start(t); osc.stop(t + 0.55);
+    });
+  }
+
+  function scheduleAmbient() {
+    if (ambientTimer) clearTimeout(ambientTimer);
+    const delay = 6000 + Math.random() * 9000;
+    ambientTimer = setTimeout(() => { playSeagull(); scheduleAmbient(); }, delay);
+  }
+  function stopAmbient() { if (ambientTimer) clearTimeout(ambientTimer); ambientTimer = null; }
+
+  function toggleMute() { muted = !muted; return muted; }
+  function unlock() { ensureCtx(); }
+
+  return { playExplosion, playSplash, playVictory, playDefeat, scheduleAmbient, stopAmbient, toggleMute, unlock, isMuted: () => muted };
+})();
+
+document.addEventListener('pointerdown', () => {
+  Sound.unlock();
+  Sound.scheduleAmbient();
+}, { once: true });
+
+document.getElementById('btn-mute').addEventListener('click', () => {
+  Sound.unlock();
+  const isMuted = Sound.toggleMute();
+  document.getElementById('btn-mute').innerHTML = isMuted ? '&#128263;' : '&#128266;';
+  if (isMuted) Sound.stopAmbient(); else Sound.scheduleAmbient();
+});
+
 const SIZE = 10;
 
 const FLEET = [
@@ -127,6 +266,7 @@ function buildBoardAndShips(placedShips) {
   const ships = placedShips.map((s, idx) => ({
     id: s.typeId + '-' + idx,
     typeId: s.typeId,
+    length: s.length,
     cells: s.cells,
     hitCount: 0,
     sunk: false,
@@ -235,7 +375,42 @@ function aiRegisterResult(cell, res, board) {
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
+  layoutFit();
 }
+
+/* ---------------------------------------------------------
+   Dynamic layout — size boards to fit the viewport exactly,
+   so nothing ever needs to scroll
+   --------------------------------------------------------- */
+function sizeSquareBoard(boardEl, containerEl, labelEl) {
+  if (!containerEl) return;
+  const labelHeight = labelEl ? labelEl.offsetHeight + 6 : 0;
+  const availableHeight = containerEl.clientHeight - labelHeight;
+  const availableWidth = containerEl.clientWidth;
+  const size = Math.max(140, Math.min(availableWidth, availableHeight, 420));
+  boardEl.style.width = size + 'px';
+}
+
+function layoutFit() {
+  requestAnimationFrame(() => {
+    const activeScreen = document.querySelector('.screen.active');
+    if (!activeScreen) return;
+    if (activeScreen.id === 'screen-placement') {
+      sizeSquareBoard(ownBoardEl, document.querySelector('.board-holder'), null);
+    } else if (activeScreen.id === 'screen-game') {
+      const blocks = document.querySelectorAll('.board-block');
+      const enemyBlock = blocks[0], ownBlock = blocks[1];
+      sizeSquareBoard(enemyBoardEl, enemyBlock, enemyBlock.querySelector('.board-label'));
+      sizeSquareBoard(selfBoardEl, ownBlock, ownBlock.querySelector('.board-label'));
+    } else if (activeScreen.id === 'screen-over') {
+      const block = document.querySelector('.over-board-block');
+      if (block) sizeSquareBoard(overBoardEl, block, block.querySelector('.board-label'));
+    }
+  });
+}
+
+window.addEventListener('resize', layoutFit);
+window.addEventListener('orientationchange', layoutFit);
 
 document.querySelectorAll('[data-back]').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -692,8 +867,10 @@ function onPlacementReady() {
    --------------------------------------------------------- */
 const enemyBoardEl = document.getElementById('enemy-board');
 const selfBoardEl = document.getElementById('self-board');
+const overBoardEl = document.getElementById('over-board');
 buildBoardGrid(enemyBoardEl);
 buildBoardGrid(selfBoardEl);
+buildBoardGrid(overBoardEl);
 
 function shipsRemainingCount(ships) {
   return ships.filter(s => !s.sunk).length;
@@ -758,6 +935,7 @@ enemyBoardEl.addEventListener('click', (e) => {
 
 function playerShotVsComputer(r, c) {
   const res = resolveShot(state.enemy, r, c);
+  res.result === 'miss' ? Sound.playSplash() : Sound.playExplosion();
   renderBoard(enemyBoardEl, state.enemy.board, { showShips: false, lastShot: { r, c } });
   updateScoreLine();
 
@@ -778,6 +956,7 @@ function aiTurn() {
   const cell = aiPickShot(state.own.board);
   const res = resolveShot(state.own, cell.r, cell.c);
   aiRegisterResult(cell, res, state.own.board);
+  res.result === 'miss' ? Sound.playSplash() : Sound.playExplosion();
   renderBoard(selfBoardEl, state.own.board, { showShips: true, lastShot: cell });
   updateScoreLine();
 
@@ -796,6 +975,7 @@ function aiTurn() {
 /* --- friend mode network shot handling --- */
 function handleIncomingShot(r, c) {
   const res = resolveShot(state.own, r, c);
+  res.result === 'miss' ? Sound.playSplash() : Sound.playExplosion();
   renderBoard(selfBoardEl, state.own.board, { showShips: true, lastShot: { r, c } });
   updateScoreLine();
   sendNet({ type: 'result', r, c, result: res.result, sunk: res.sunk, sunkCells: res.sunkCells, gameOver: res.gameOver });
@@ -817,6 +997,7 @@ let friendEnemySunk = 0;
 function handleIncomingResult(msg) {
   const { r, c, result, sunk, gameOver } = msg;
   state.enemy.board[r][c] = result === 'miss' ? MISS : (sunk ? SUNK : HIT);
+  result === 'miss' ? Sound.playSplash() : Sound.playExplosion();
   if (sunk && msg.sunkCells) {
     msg.sunkCells.forEach(cell => { state.enemy.board[cell.r][cell.c] = SUNK; });
     friendEnemySunk++;
@@ -841,13 +1022,34 @@ function handleIncomingResult(msg) {
    Game over
    --------------------------------------------------------- */
 function endGame(won) {
+  won ? Sound.playVictory() : Sound.playDefeat();
   const title = document.getElementById('over-title');
   const text = document.getElementById('over-text');
-  title.textContent = won ? 'Victory' : 'Fleet Lost';
+  const boardLabel = document.getElementById('over-board-label');
+
+  const myLeft = shipsRemainingCount(state.own.ships);
+  const myLost = TOTAL_SHIPS - myLeft;
+  const theirLeft = state.mode === 'computer'
+    ? shipsRemainingCount(state.enemy.ships || [])
+    : TOTAL_SHIPS - friendEnemySunk;
+  const theirLost = TOTAL_SHIPS - theirLeft;
+
+  const opponentName = state.mode === 'computer' ? "the automaton's" : "your friend's";
+
+  title.textContent = won ? 'You Win!' : 'You Lose';
   title.classList.toggle('lost', !won);
   text.textContent = won
-    ? 'Every enemy vessel rests on the seabed. Well charted, Admiral.'
-    : 'Your fleet has been sent to the deep. Chart a wiser course next time.';
+    ? `Every vessel in ${opponentName} fleet rests on the seabed. You sank all ${theirLost} of their ships and lost ${myLost} of your own.`
+    : `Your fleet has been sent to the deep. You sank ${theirLost} enemy ships before losing all ${myLost === 0 ? TOTAL_SHIPS : myLost} of your own.`;
+
+  if (won) {
+    boardLabel.textContent = 'Enemy Waters \u2014 Fleet Destroyed';
+    renderBoard(overBoardEl, state.enemy.board, { showShips: true });
+  } else {
+    boardLabel.textContent = 'Your Fleet \u2014 Lost at Sea';
+    renderBoard(overBoardEl, state.own.board, { showShips: true });
+  }
+
   showScreen('screen-over');
 }
 
